@@ -406,28 +406,80 @@ def transcribe_audio(client: OpenAI, audio_file_path: str, progress=None) -> str
     return "\n".join(t for t in texts if t)
 
 
-def _llm_kwargs() -> dict:
+def _llm_kwargs(model: str = None) -> dict:
     # gpt-oss 계열은 추론 토큰을 많이 쓰므로 최소로 낮춰 무료 한도를 아낍니다.
-    return {"extra_body": {"reasoning_effort": "low"}} if "gpt-oss" in LLM_MODEL else {}
+    return {"extra_body": {"reasoning_effort": "low"}} if "gpt-oss" in (model or LLM_MODEL) else {}
 
 
-def summarize_piece(client, limiter, piece: str, idx: int, total: int, max_chars: int, progress=None) -> str:
+# 구간 요약용 모델 풀: Groq 무료 한도는 '모델별'로 따로 계산되므로, 여러 모델에 나눠 호출하면 대기 없이 진행됩니다.
+# (모델명, 분당 토큰 예산). 사용할 수 없는 모델은 자동으로 건너뜁니다.
+SUMMARY_MODEL_POOL = [
+    ("llama-3.3-70b-versatile", 9500),
+    ("openai/gpt-oss-20b", 6500),
+    ("llama-3.1-8b-instant", 4500),
+]
+
+
+class SummaryPool:
+    def __init__(self):
+        self.members = [(m, TokenLimiter(b)) for m, b in SUMMARY_MODEL_POOL]
+        self.dead = set()
+
+    def pick(self, need: int):
+        """당장 여유가 있는 모델을 반환. 모두 여유가 없으면 None."""
+        now = time.time()
+        for m, lim in self.members:
+            if m in self.dead:
+                continue
+            lim.events = [(t, n) for t, n in lim.events if now - t < lim.window]
+            if sum(n for _, n in lim.events) + need <= lim.budget or not lim.events:
+                return m, lim
+        return None
+
+
+def summarize_piece(pool, final_limiter, client, piece: str, idx: int, total: int, max_chars: int, progress=None) -> str:
     system = (
         f"회의/통화 녹취 일부({idx}/{total})입니다. 핵심만 한국어 불릿 노트로 정리하세요. "
         "포함: 사실·수치·일정·결정사항·액션(담당자/기한)·고객사/사업 현황·사내 동향(본론과 무관한 내용은 [사내동향] 표시). "
         "음성인식 오인식은 문맥에 맞게 보정하고, 불확실하면 (확인 필요)를 붙이세요. "
         f"마크다운 기호 없이 {max_chars}자 이내로 쓰세요."
     )
-    limiter.wait_for(est_tokens(system + piece) + 1000, progress)
+    need = est_tokens(system + piece) + 1000
+    waited = 0
+    while True:
+        choice = pool.pick(need)
+        if choice is None:
+            if waited > 90 or len(pool.dead) >= len(pool.members):
+                break
+            time.sleep(3)
+            waited += 3
+            continue
+        model, lim = choice
+        try:
+            res = client.chat.completions.create(
+                model=model,
+                messages=[{"role": "system", "content": system}, {"role": "user", "content": piece}],
+                max_completion_tokens=1000,
+                **_llm_kwargs(model),
+            )
+            lim.record(res.usage.total_tokens if getattr(res, "usage", None) else need)
+            note = (res.choices[0].message.content or "").strip()
+            if note:
+                return note[: int(max_chars * 1.4)]
+        except openai.RateLimitError:
+            lim.record(lim.budget)  # 이 모델은 잠시 쉬고 다른 모델로
+        except (openai.NotFoundError, openai.BadRequestError, openai.PermissionDeniedError):
+            pool.dead.add(model)  # 사용 불가 모델은 제외
+    # 풀이 모두 막힌 경우 기본 모델(+ 대기)로 처리
+    final_limiter.wait_for(need, progress)
     res = client.chat.completions.create(
         model=LLM_MODEL,
         messages=[{"role": "system", "content": system}, {"role": "user", "content": piece}],
         max_completion_tokens=1000,
         **_llm_kwargs(),
     )
-    limiter.record(res.usage.total_tokens if getattr(res, "usage", None) else est_tokens(system + piece) + 600)
-    note = (res.choices[0].message.content or "").strip()
-    return note[: int(max_chars * 1.4)]
+    final_limiter.record(res.usage.total_tokens if getattr(res, "usage", None) else need)
+    return (res.choices[0].message.content or "").strip()[: int(max_chars * 1.4)]
 
 
 def build_system_prompt(original_filename: str, file_date: str, formatted_date: str) -> str:
@@ -485,6 +537,7 @@ def structure_meeting(client, limiter, material: str, system_prompt: str, progre
 def process_audio(api_key, audio_file_path, original_filename="", progress=None):
     client = OpenAI(api_key=api_key, base_url=AI_BASE_URL, max_retries=5, timeout=600)
     limiter = TokenLimiter(TPM_BUDGET)
+    pool = SummaryPool()
     file_date = extract_date_from_filename(original_filename)
     formatted_date = f"20{file_date[:2]}-{file_date[2:4]}-{file_date[4:6]}"
 
@@ -503,7 +556,7 @@ def process_audio(api_key, audio_file_path, original_filename="", progress=None)
             for i, piece in enumerate(pieces, 1):
                 if progress:
                     progress(f"🧠 내용을 구간별로 정리 중... ({i}/{len(pieces)})")
-                notes.append(f"[구간 {i}/{len(pieces)}]\n" + summarize_piece(client, limiter, piece, i, len(pieces), max_chars, progress))
+                notes.append(f"[구간 {i}/{len(pieces)}]\n" + summarize_piece(pool, limiter, client, piece, i, len(pieces), max_chars, progress))
             material = "\n\n".join(notes)
 
         if progress:
@@ -1004,6 +1057,12 @@ has_cached_audio = (
     and len(st.session_state["cached_audio_bytes"]) > 0
 )
 
+if not has_cached_audio:
+    st.caption("💡 파일을 고른 뒤 아무 표시가 없으면 3~5초 기다려 보시고, 그래도 없으면 화면을 아래로 당겨 새로고침하지 말고 'Browse files'를 다시 눌러 같은 파일을 한 번 더 선택해 주세요.")
+    if st.button("🔄 업로드 칸 초기화 (선택했는데 안 올라갈 때)", type="secondary"):
+        st.session_state["uploader_key"] += 1
+        st.rerun()
+
 if has_cached_audio:
     c_bytes = st.session_state["cached_audio_bytes"]
     c_name = st.session_state["cached_audio_name"]
@@ -1013,7 +1072,8 @@ if has_cached_audio:
     
     col_play, col_clear = st.columns([3, 1])
     with col_play:
-        st.audio(c_bytes)
+        if st.toggle("🔊 미리듣기 (켜면 화면 갱신이 조금 느려질 수 있어요)", value=False):
+            st.audio(c_bytes)
     with col_clear:
         if st.button("🗑️ 다른 파일 올리기", type="secondary"):
             st.session_state["cached_audio_bytes"] = None
