@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  body { margin: 0; font-family: sans-serif; color: #fff; background: transparent; }
+  .box { border: 2px dashed #404040; border-radius: 12px; background: #181818; padding: 18px 14px; text-align: center; }
+  .btn { display: inline-block; background: #1DB954; color: #000; font-weight: bold; border: none;
+         border-radius: 500px; padding: 14px 26px; font-size: 16px; cursor: pointer; }
+  .btn2 { background: #333; color: #fff; font-size: 14px; padding: 10px 18px; margin-top: 10px; }
+  #status { margin-top: 12px; font-size: 14px; line-height: 1.5; word-break: break-all; }
+  .ok { color: #1DB954; } .wait { color: #f5c542; } .err { color: #ff6b6b; }
+  input[type=file] { display: none; }
+</style>
+</head>
+<body>
+<div class="box" id="box">
+  <label class="btn" for="f">🎙️ 음성 파일 선택</label>
+  <input type="file" id="f" />
+  <div id="status">통화 녹음 파일을 선택하세요</div>
+  <button class="btn btn2" id="resend" style="display:none">🔁 서버로 다시 보내기</button>
+</div>
+<script>
+  // Streamlit 컴포넌트 통신 (외부 라이브러리 없이 postMessage 프로토콜 직접 사용)
+  function send(type, data) {
+    window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: type }, data || {}), "*");
+  }
+  function setHeight() { send("streamlit:setFrameHeight", { height: document.body.scrollHeight + 8 }); }
+
+  var held = null;        // 브라우저 메모리에 붙잡아 둔 파일 {name,size,data,nonce}
+  var received = "";      // 서버가 받았다고 알려준 서명
+  var lastSent = 0, attempts = 0, timer = null;
+  var statusEl = document.getElementById("status");
+  var resendBtn = document.getElementById("resend");
+
+  function sig() { return held ? held.name + "|" + held.size : ""; }
+  function status(msg, cls) { statusEl.className = cls || ""; statusEl.innerHTML = msg; setHeight(); }
+
+  function push() {
+    if (!held) return;
+    attempts++; lastSent = Date.now();
+    held.nonce = Date.now() + "-" + attempts;
+    send("streamlit:setComponentValue", { value: held, dataType: "json" });
+    status("⏳ 서버로 전송 중... (" + attempts + "회차)<br>" + held.name, "wait");
+    resendBtn.style.display = "inline-block";
+    schedule();
+  }
+
+  // 서버 확인이 올 때까지 4초마다 자동 재전송 (최대 8회)
+  function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      if (held && received !== sig()) {
+        if (attempts < 8) push();
+        else status("⚠️ 서버 연결이 불안정합니다. 아래 '다시 보내기'를 눌러주세요.<br>(파일은 다시 고를 필요 없습니다)", "err");
+      }
+    }, 4000);
+  }
+
+  document.getElementById("f").addEventListener("change", function (e) {
+    var file = e.target.files && e.target.files[0];
+    if (!file) { status("파일이 선택되지 않았습니다. 다시 눌러주세요.", "err"); return; }
+    status("📥 파일 읽는 중... " + file.name, "wait");
+    var reader = new FileReader();
+    reader.onload = function () {
+      var url = reader.result || "";
+      held = { name: file.name, size: file.size, data: url.substring(url.indexOf(",") + 1) };
+      attempts = 0;
+      push();
+    };
+    reader.onerror = function () { status("❌ 파일을 읽지 못했습니다. 다시 선택해 주세요.", "err"); };
+    reader.readAsDataURL(file);
+  });
+
+  resendBtn.addEventListener("click", function () { attempts = 0; push(); });
+
+  window.addEventListener("message", function (ev) {
+    var d = ev.data || {};
+    if (d.type !== "streamlit:render") return;
+    received = (d.args && d.args.received) || "";
+    if (held && received === sig()) {
+      clearTimeout(timer);
+      resendBtn.style.display = "none";
+      status("✅ 서버 수신 완료: " + held.name + " (" + (held.size / 1048576).toFixed(2) + " MB)", "ok");
+    } else if (held && Date.now() - lastSent > 3000 && attempts < 8) {
+      push();  // 연결이 재개되어 화면이 다시 그려졌는데 서버에 파일이 없으면 즉시 재전송
+    }
+    setHeight();
+  });
+
+  // 폰에서 '내 파일' 앱 갔다가 브라우저로 돌아오면 확인 후 재전송
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && held && received !== sig()) { setTimeout(push, 1200); }
+  });
+
+  send("streamlit:componentReady", { apiVersion: 1 });
+  setHeight();
+</script>
+</body>
+</html>

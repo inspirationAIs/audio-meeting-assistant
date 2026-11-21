@@ -10,6 +10,8 @@ from datetime import datetime
 from typing import List
 import requests
 import streamlit as st
+import streamlit.components.v1 as components
+import base64
 import openai
 from openai import OpenAI
 import imageio_ffmpeg
@@ -1036,14 +1038,36 @@ if "cached_audio_name" not in st.session_state:
 
 st.markdown("### 🎙️ 회의 음성 파일 업로드")
 
-uploaded_audio = st.file_uploader(
-    "음성 파일을 선택하거나 끌어다 놓으세요 (최대 500MB 지원)",
-    type=None,
-    key=f"audio_uploader_{st.session_state['uploader_key']}",
-    help="mp3, m4a(아이폰/갤럭시 통화녹음), wav, aac, amr, caf 등 모든 오디오 형식을 완벽 지원합니다."
+# 모바일 안정 업로더: 파일을 폰 브라우저에 먼저 붙잡아 두고, 서버가 수신 확인할 때까지 자동 재전송합니다.
+# ('내 파일' 앱을 오가는 동안 연결이 잠깐 끊겨도 파일을 다시 고를 필요가 없습니다.)
+_mobile_uploader = components.declare_component(
+    "mobile_uploader", path=os.path.join(os.path.dirname(os.path.abspath(__file__)), "mobile_uploader")
 )
+_received_sig = (
+    f"{st.session_state['cached_audio_name']}|{len(st.session_state['cached_audio_bytes'])}"
+    if st.session_state.get("cached_audio_bytes")
+    else ""
+)
+_mu_value = _mobile_uploader(received=_received_sig, key=f"mobile_uploader_{st.session_state['uploader_key']}", default=None)
+if isinstance(_mu_value, dict) and _mu_value.get("data") and _mu_value.get("nonce") != st.session_state.get("mu_nonce"):
+    try:
+        _raw = base64.b64decode(_mu_value["data"])
+        if _raw:
+            st.session_state["cached_audio_bytes"] = _raw
+            st.session_state["cached_audio_name"] = _mu_value.get("name") or "audio.m4a"
+            st.session_state["mu_nonce"] = _mu_value.get("nonce")
+            st.rerun()  # 수신 확인 신호를 폰 화면에 즉시 돌려줌
+    except Exception as e:
+        st.warning(f"파일 수신 중 문제가 발생했습니다. '다시 보내기'를 눌러주세요: {e}")
 
-if uploaded_audio is not None:
+with st.expander("위 버튼이 안 될 때: 기본 업로더 사용"):
+    uploaded_audio = st.file_uploader(
+        "음성 파일을 선택하거나 끌어다 놓으세요 (최대 500MB 지원)",
+        type=None,
+        key=f"audio_uploader_{st.session_state['uploader_key']}",
+    )
+
+if uploaded_audio is not None and uploaded_audio.name != st.session_state.get("cached_audio_name"):
     try:
         raw_bytes = uploaded_audio.getvalue()
         if raw_bytes and len(raw_bytes) > 0:
@@ -1058,7 +1082,7 @@ has_cached_audio = (
 )
 
 if not has_cached_audio:
-    st.caption("💡 파일을 고른 뒤 아무 표시가 없으면 3~5초 기다려 보시고, 그래도 없으면 화면을 아래로 당겨 새로고침하지 말고 'Browse files'를 다시 눌러 같은 파일을 한 번 더 선택해 주세요.")
+    st.caption("💡 파일을 고르면 위 칸에 '✅ 서버 수신 완료'가 뜹니다. 연결이 잠깐 끊겨도 자동으로 다시 보내니 몇 초만 기다려 주세요.")
     if st.button("🔄 업로드 칸 초기화 (선택했는데 안 올라갈 때)", type="secondary"):
         st.session_state["uploader_key"] += 1
         st.rerun()
