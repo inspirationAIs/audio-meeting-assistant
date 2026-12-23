@@ -43,10 +43,89 @@ TPM_BUDGET = int(get_secret("TPM_BUDGET", "6500"))  # 무료 8,000 TPM 보다 �
 DIRECT_MAX_CHARS = 3000      # 이보다 짧으면 요약 단계 없이 바로 구조화
 PIECE_MAX_CHARS = 4500       # 구간 요약 입력 최대 글자 수
 NOTES_TOTAL_CHARS = 2400     # 구간 요약 노트 전체 합계(최종 호출 토큰 제한 대응)
+# 업무 용어 힌트: Whisper는 힌트에 있는 단어로 비슷한 소리를 바꿔 적는 성질이 있어,
+# 사용자가 '업무'를 직접 선택했을 때만 사용합니다. (자동 판별 시에는 힌트 없이 들리는 그대로 받아 적음)
 TRANSCRIBE_HINT = (
     "통신/데이터센터 사업개발 대화입니다. 용어 예시: DCI, ROADM, OLS, Dark Fiber, Subsea Cable, PNI, "
     "상면, 수전, 액침냉각, DBO, AICC, EICN, PBX, CTI, IVR, CSP, CAPEX, RFS, 파주, 용인"
 )
+
+# 대화 종류별 설정: 노션 양식(콜아웃/2열/토글/표)은 그대로 두고, 항목 이름과 AI 지시만 종류에 맞게 바꿉니다.
+CATEGORY_PROFILES = {
+    "업무": {
+        "color": "blue",
+        "callout": ("핵심 기회", "핵심 일정", "다음 액션"),
+        "left": "고객 현황 요약",
+        "right": "타임라인",
+        "action": "의사결정 / 액션 아이템",
+        "trends": "기타 사내 동향",
+        "trends_empty": "회의 본론 외 별도 언급된 사내 동향 없음",
+        "todo_category": None,  # 업무는 기존 4개 분류 사용
+        "note_focus": "사실·수치·일정·결정사항·액션(담당자/기한)·고객사/사업 현황·사내 동향(본론과 무관한 내용은 [사내동향] 표시)",
+    },
+    "병원·건강": {
+        "color": "red",
+        "callout": ("진료 핵심", "다음 일정", "해야 할 일"),
+        "left": "검사·진단 내용",
+        "right": "진료·검사 일정",
+        "action": "의료진 안내 / 할 일",
+        "trends": "기타 언급 사항",
+        "trends_empty": "본론 외 별도 언급 없음",
+        "todo_category": "병원·건강",
+        "note_focus": "의료진 설명·검사명과 결과·진단·처방(약 이름/용량/복용법)·주의사항·다음 진료/검사 일정·질문과 답변",
+        "title_example": "[261222] 산부인과 정기 진료 (NIPT 결과 안내)",
+        "topic_example": "\"1. 검사 결과\", \"2. 의료진 설명\", \"3. 주의사항\"",
+        "correction": "의학 용어·약 이름·검사명은",
+        "extra": "의학적 판단이나 조언을 새로 덧붙이지 말고 의료진이 실제로 말한 내용만 기록하세요. 약 이름·용량·수치는 들은 그대로 적고 불확실하면 \"(확인 필요)\"를 붙이세요.",
+    },
+    "가족·육아": {
+        "color": "pink",
+        "callout": ("핵심 내용", "주요 일정", "해야 할 일"),
+        "left": "핵심 내용",
+        "right": "일정",
+        "action": "결정 사항 / 할 일",
+        "trends": "기타 언급 사항",
+        "trends_empty": "본론 외 별도 언급 없음",
+        "todo_category": "가족·육아",
+        "note_focus": "주요 이야기·결정된 것·일정·누가 무엇을 하기로 했는지",
+        "title_example": "[261222] 주말 가족 일정 논의",
+        "topic_example": "\"1. 주말 일정\", \"2. 준비물\"",
+        "correction": "이름·장소·날짜는",
+        "extra": "",
+    },
+    "돈·계약·행정": {
+        "color": "yellow",
+        "callout": ("핵심 내용", "기한·일정", "해야 할 일"),
+        "left": "금액·조건",
+        "right": "기한·일정",
+        "action": "결정 사항 / 할 일",
+        "trends": "기타 언급 사항",
+        "trends_empty": "본론 외 별도 언급 없음",
+        "todo_category": "돈·계약·행정",
+        "note_focus": "금액·조건·기한·필요 서류·결정 사항·해야 할 일",
+        "title_example": "[261222] 전세 계약 조건 상담",
+        "topic_example": "\"1. 계약 조건\", \"2. 필요 서류\"",
+        "correction": "금액·금융/법률 용어·기관명은",
+        "extra": "금액과 날짜는 들은 그대로 정확히 적고, 불확실하면 \"(확인 필요)\"를 붙이세요.",
+    },
+    "기타 일상": {
+        "color": "gray",
+        "callout": ("핵심 내용", "주요 일정", "해야 할 일"),
+        "left": "핵심 내용",
+        "right": "일정",
+        "action": "결정 사항 / 할 일",
+        "trends": "기타 언급 사항",
+        "trends_empty": "본론 외 별도 언급 없음",
+        "todo_category": "일상",
+        "note_focus": "주요 이야기·결정된 것·일정·해야 할 일",
+        "title_example": "[261222] 친구와 연말 모임 약속",
+        "topic_example": "\"1. 모임 일정\", \"2. 장소\"",
+        "correction": "이름·장소·날짜는",
+        "extra": "",
+    },
+}
+CATEGORY_KEYS = list(CATEGORY_PROFILES.keys())
+CATEGORY_OPTIONS = [{"name": k, "color": v["color"]} for k, v in CATEGORY_PROFILES.items()]
 
 MEETING_STATUS_OPTIONS = [
     {"name": "논의 완료", "color": "green"},
@@ -174,6 +253,7 @@ def create_minutes_db_in_page(notion_token: str, min_page_id: str) -> str:
             "대화자": {"rich_text": {}},
             "목적": {"rich_text": {}},
             "상태": {"select": {"options": MEETING_STATUS_OPTIONS}},
+            "분류": {"select": {"options": CATEGORY_OPTIONS}},
             "등록일": {"created_time": {}},
         },
     }
@@ -257,6 +337,7 @@ def ensure_minutes_db(notion_token: str, db_id: str) -> str:
                 "대화자": {"rich_text": {}},
                 "목적": {"rich_text": {}},
                 "상태": {"select": {"options": MEETING_STATUS_OPTIONS}},
+                "분류": {"select": {"options": CATEGORY_OPTIONS}},
                 "등록일": {"created_time": {}},
             },
         }
@@ -390,19 +471,20 @@ def split_audio_to_chunks(src_path: str, workdir: str, chunk_seconds: int = 600)
     return chunks
 
 
-def transcribe_audio(client: OpenAI, audio_file_path: str, progress=None) -> str:
+def transcribe_audio(client: OpenAI, audio_file_path: str, progress=None, use_business_hint: bool = False) -> str:
     texts = []
     with tempfile.TemporaryDirectory() as workdir:
         chunks = split_audio_to_chunks(audio_file_path, workdir)
         for i, chunk_path in enumerate(chunks, 1):
             if progress:
                 progress(f"🎙️ 음성을 텍스트로 변환 중... ({i}/{len(chunks)})")
+            kwargs = {"prompt": TRANSCRIBE_HINT} if use_business_hint else {}
             with open(chunk_path, "rb") as f:
                 res = client.audio.transcriptions.create(
                     model=TRANSCRIBE_MODEL,
                     file=f,
                     language="ko",
-                    prompt=TRANSCRIBE_HINT,
+                    **kwargs,
                 )
             texts.append((res.text or "").strip())
     return "\n".join(t for t in texts if t)
@@ -439,14 +521,9 @@ class SummaryPool:
         return None
 
 
-def summarize_piece(pool, final_limiter, client, piece: str, idx: int, total: int, max_chars: int, progress=None) -> str:
-    system = (
-        f"회의/통화 녹취 일부({idx}/{total})입니다. 핵심만 한국어 불릿 노트로 정리하세요. "
-        "포함: 사실·수치·일정·결정사항·액션(담당자/기한)·고객사/사업 현황·사내 동향(본론과 무관한 내용은 [사내동향] 표시). "
-        "음성인식 오인식은 문맥에 맞게 보정하고, 불확실하면 (확인 필요)를 붙이세요. "
-        f"마크다운 기호 없이 {max_chars}자 이내로 쓰세요."
-    )
-    need = est_tokens(system + piece) + 1000
+def _pool_chat(pool, final_limiter, client, system: str, user: str, max_tokens: int, progress=None) -> str:
+    """보조 모델 풀로 먼저 호출하고, 모두 막히면 기본 모델(+대기)로 처리합니다."""
+    need = est_tokens(system + user) + max_tokens
     waited = 0
     while True:
         choice = pool.pick(need)
@@ -460,14 +537,14 @@ def summarize_piece(pool, final_limiter, client, piece: str, idx: int, total: in
         try:
             res = client.chat.completions.create(
                 model=model,
-                messages=[{"role": "system", "content": system}, {"role": "user", "content": piece}],
-                max_completion_tokens=1000,
+                messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+                max_completion_tokens=max_tokens,
                 **_llm_kwargs(model),
             )
             lim.record(res.usage.total_tokens if getattr(res, "usage", None) else need)
-            note = (res.choices[0].message.content or "").strip()
-            if note:
-                return note[: int(max_chars * 1.4)]
+            out = (res.choices[0].message.content or "").strip()
+            if out:
+                return out
         except openai.RateLimitError:
             lim.record(lim.budget)  # 이 모델은 잠시 쉬고 다른 모델로
         except (openai.NotFoundError, openai.BadRequestError, openai.PermissionDeniedError):
@@ -476,19 +553,61 @@ def summarize_piece(pool, final_limiter, client, piece: str, idx: int, total: in
     final_limiter.wait_for(need, progress)
     res = client.chat.completions.create(
         model=LLM_MODEL,
-        messages=[{"role": "system", "content": system}, {"role": "user", "content": piece}],
-        max_completion_tokens=1000,
+        messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+        max_completion_tokens=max_tokens,
         **_llm_kwargs(),
     )
     final_limiter.record(res.usage.total_tokens if getattr(res, "usage", None) else need)
-    return (res.choices[0].message.content or "").strip()[: int(max_chars * 1.4)]
+    return (res.choices[0].message.content or "").strip()
 
 
-def build_system_prompt(original_filename: str, file_date: str, formatted_date: str) -> str:
+def classify_conversation(pool, final_limiter, client, transcript: str, filename: str, progress=None) -> str:
+    """대화 앞부분을 보고 대화 종류(업무/병원·건강/가족·육아/돈·계약·행정/기타 일상)를 판별합니다."""
+    system = (
+        "다음은 한국어 대화 녹음을 글로 옮긴 것의 앞부분입니다. 이 대화의 종류를 아래 중 정확히 하나로만 답하세요.\n"
+        "- 업무: 회사 일, 고객사, 사업, 동료·거래처와의 업무 대화\n"
+        "- 병원·건강: 진료, 검사, 상담, 약, 운동·건강 관리\n"
+        "- 가족·육아: 가족 간 대화, 육아, 집안일, 가족 행사\n"
+        "- 돈·계약·행정: 은행, 보험, 부동산, 계약, 세금, 관공서\n"
+        "- 기타 일상: 위에 해당하지 않는 개인적인 대화\n"
+        "파일명보다 실제 대화 내용을 우선하세요. 다른 말 없이 종류 이름만 출력하세요."
+    )
+    user = f"[파일명] {filename}\n[대화 앞부분]\n{transcript[:2500]}"
+    try:
+        out = _pool_chat(pool, final_limiter, client, system, user, 400, progress)
+    except Exception:
+        return "기타 일상"
+    for key in CATEGORY_KEYS:
+        if key in out:
+            return key
+    for word, key in [("병원", "병원·건강"), ("건강", "병원·건강"), ("가족", "가족·육아"), ("육아", "가족·육아"),
+                      ("계약", "돈·계약·행정"), ("행정", "돈·계약·행정"), ("돈", "돈·계약·행정"), ("업무", "업무")]:
+        if word in out:
+            return key
+    return "기타 일상"
+
+
+def summarize_piece(pool, final_limiter, client, piece: str, idx: int, total: int, max_chars: int, progress=None, ctype: str = "업무") -> str:
+    profile = CATEGORY_PROFILES.get(ctype, CATEGORY_PROFILES["기타 일상"])
+    kind = "회의/통화" if ctype == "업무" else f"대화({ctype})"
+    system = (
+        f"{kind} 녹취 일부({idx}/{total})입니다. 핵심만 한국어 불릿 노트로 정리하세요. "
+        f"포함: {profile['note_focus']}. "
+        "음성인식 오인식은 대화 맥락에 맞게 보정하고, 불확실하면 (확인 필요)를 붙이세요. "
+        "녹취에 없는 내용은 절대 추가하지 마세요. "
+        f"마크다운 기호 없이 {max_chars}자 이내로 쓰세요."
+    )
+    note = _pool_chat(pool, final_limiter, client, system, piece, 1000, progress)
+    return note[: int(max_chars * 1.4)]
+
+
+def build_system_prompt(original_filename: str, file_date: str, formatted_date: str, ctype: str = "업무") -> str:
+    if ctype != "업무":
+        return build_personal_prompt(original_filename, file_date, formatted_date, ctype)
     return f"""
 당신은 LG유플러스 글로벌 AI/DC 인프라·엔터프라이즈(AICC/콜센터 인프라) 사업개발 수석 전문가이자 비서입니다.
 아래 회의/통화 자료로 노션 회의록 데이터와 To-Do를 JSON 스키마대로 작성하세요. 읽는 사람이 30초 안에 핵심을 파악하고 필요할 때만 상세를 펼쳐볼 수 있어야 합니다.
-자료는 음성인식 결과라 오인식이 있을 수 있으니 통신/DC 용어(DCI, ROADM, OLS, Dark Fiber, PNI, 상면/수전, 액침냉각, DBO 등)는 문맥에 맞게 보정하세요.
+자료는 음성인식 결과라 오인식이 있을 수 있으니 통신/DC 용어(DCI, ROADM, OLS, Dark Fiber, PNI, 상면/수전, 액침냉각, DBO 등)는 문맥에 맞게 보정하세요. 단, 자료에 실제로 나오지 않은 용어나 내용을 새로 만들어 넣지는 마세요.
 [원본 파일명] {original_filename}
 [공통] 모든 문자열에 마크다운 기호(#, **, ---, *)를 넣지 마세요.
 [제목/속성] meeting_title은 "[YYMMDD] 회의 주제" 형식이며 날짜는 파일명 기준 {file_date}를 반영하고 '[날짜미상]'은 금지. meeting_datetime 기본값 "{formatted_date}". participants=대화자(불확실하면 "(확인 필요)"). purpose=1줄. meeting_status는 "논의 완료","후속 협의 필요","진행 중","검토 대기" 중 1개.
@@ -499,6 +618,28 @@ def build_system_prompt(original_filename: str, file_date: str, formatted_date: 
 [기타 사내 동향] other_internal_trends: 회의 본론과 무관한 사내 소식·인사·타 프로젝트 언급은 모두 여기로. 없으면 빈 배열.
 [스타일] 고유명사·회사명·솔루션명은 첫 등장 시에만 괄호로 짧게 설명. 약어(EICN, AICC, CTI, IVR, PBX 등)는 첫 등장 시 풀네임 병기. 자료에서 확인되지 않는 내용은 추측하지 말고 "(확인 필요)". 전체 분량은 A4 1~1.5장 이내로 압축.
 [todos] category는 "CSP / 고객사","내부 유관부서","투자 / 경영진 보고","팀 내 실무" 중 1개. related_departments는 NW망, DC운영, DC구축, 재무/투자심의, 전략기획, 법무, 구매, 영업, 경영진 중 선택(없으면 빈 배열).
+"""
+
+
+def build_personal_prompt(original_filename: str, file_date: str, formatted_date: str, ctype: str) -> str:
+    p = CATEGORY_PROFILES.get(ctype, CATEGORY_PROFILES["기타 일상"])
+    c1, c2, c3 = p["callout"]
+    return f"""
+당신은 사용자의 꼼꼼한 개인 비서입니다. 아래는 사용자의 일상 대화 녹음이며 종류는 "{ctype}"입니다.
+노션 기록 데이터와 할 일을 JSON 스키마대로 작성하세요. 읽는 사람이 30초 안에 핵심을 파악하고 필요할 때만 상세를 펼쳐볼 수 있어야 합니다.
+이 대화는 회사 업무가 아닙니다. 사업·영업·투자·고객사·예산·장비·통신/데이터센터 같은 업무 용어나 관점을 절대 끌어오지 마세요. 녹음에 실제로 나온 내용만 쓰고, 없는 내용은 만들지 마세요.
+자료는 음성인식 결과라 오인식이 있을 수 있으니 {p['correction']} 대화 맥락에 맞게 보정하고, 확신이 없으면 "(확인 필요)"를 붙이세요.
+[원본 파일명] {original_filename}
+[공통] 모든 문자열에 마크다운 기호(#, **, ---, *)를 넣지 마세요.
+[제목/속성] meeting_title은 "[YYMMDD] 주제" 형식(예: {p['title_example']})이며 날짜는 파일명 기준 {file_date}를 반영하고 '[날짜미상]'은 금지. meeting_datetime 기본값 "{formatted_date}". participants=대화자(예: 본인, 배우자, 의사, 상담원 / 불확실하면 "(확인 필요)"). purpose=대화 목적 1줄. meeting_status는 "논의 완료","후속 협의 필요","진행 중","검토 대기" 중 1개(끝난 일이면 "논의 완료", 다시 확인하거나 이어서 할 일이 있으면 "후속 협의 필요").
+[요약 콜아웃] summary_opportunity는 "{c1}", summary_schedule은 "{c2}", summary_next_action은 "{c3}"이며 각 1줄.
+[2열 요약] customer_status_summary는 "{p['left']}" 항목: keyword=라벨, description=1줄. timeline_summary는 "{p['right']}" 항목: keyword=시기(예 "2주 후", "1/5"), description=내용. 각 최대 4개, 해당 내용이 없으면 빈 배열.
+[주요 내용] discussion_topics 2~4개. topic_title 예 {p['topic_example']}. bullets는 최대 4개이며 각 keyword(굵게 표시될 핵심어)+description(한두 줄, 명사형 간결체).
+[할 일 표] action_items_table: assignee(예 본인, 배우자, 병원), task, deadline(예 "1/5", 없으면 "미정"), status(예 "진행 예정").
+[기타 언급] other_internal_trends: 본론과 무관하게 지나가며 나온 이야기. 없으면 빈 배열.
+[스타일] 자료에서 확인되지 않는 내용은 추측하지 말고 "(확인 필요)". 전체 분량은 A4 1장 이내로 압축.
+[todos] category는 반드시 "{p['todo_category']}". related_departments는 빈 배열.
+{p.get('extra', '')}
 """
 
 
@@ -536,17 +677,24 @@ def structure_meeting(client, limiter, material: str, system_prompt: str, progre
     return MeetingResult.model_validate_json(completion.choices[0].message.content or "{}")
 
 
-def process_audio(api_key, audio_file_path, original_filename="", progress=None):
+def process_audio(api_key, audio_file_path, original_filename="", progress=None, forced_type: str = None):
+    """반환: (회의록 결과, 대화 종류). forced_type이 없으면 대화 종류를 자동 판별합니다."""
     client = OpenAI(api_key=api_key, base_url=AI_BASE_URL, max_retries=5, timeout=600)
     limiter = TokenLimiter(TPM_BUDGET)
     pool = SummaryPool()
     file_date = extract_date_from_filename(original_filename)
     formatted_date = f"20{file_date[:2]}-{file_date[2:4]}-{file_date[4:6]}"
+    ctype = forced_type if forced_type in CATEGORY_PROFILES else None
 
     try:
-        transcript = transcribe_audio(client, audio_file_path, progress)
+        transcript = transcribe_audio(client, audio_file_path, progress, use_business_hint=(ctype == "업무"))
         if len(transcript.strip()) < 20:
             raise RuntimeError("음성에서 전사된 내용이 거의 없습니다. 녹음 파일을 확인해 주세요.")
+
+        if ctype is None:
+            if progress:
+                progress("🔎 대화 종류를 판별 중...")
+            ctype = classify_conversation(pool, limiter, client, transcript, original_filename, progress)
 
         # 짧은 통화는 바로 구조화, 긴 통화는 구간별 요약 후 합쳐서 구조화 (무료 플랜 토큰 제한 대응)
         if len(transcript) <= DIRECT_MAX_CHARS:
@@ -557,13 +705,13 @@ def process_audio(api_key, audio_file_path, original_filename="", progress=None)
             notes = []
             for i, piece in enumerate(pieces, 1):
                 if progress:
-                    progress(f"🧠 내용을 구간별로 정리 중... ({i}/{len(pieces)})")
-                notes.append(f"[구간 {i}/{len(pieces)}]\n" + summarize_piece(pool, limiter, client, piece, i, len(pieces), max_chars, progress))
+                    progress(f"🧠 내용을 구간별로 정리 중... ({i}/{len(pieces)}) · 분류: {ctype}")
+                notes.append(f"[구간 {i}/{len(pieces)}]\n" + summarize_piece(pool, limiter, client, piece, i, len(pieces), max_chars, progress, ctype))
             material = "\n\n".join(notes)
 
         if progress:
-            progress("📝 회의록과 To-Do를 작성 중...")
-        system_prompt = build_system_prompt(original_filename, file_date, formatted_date)
+            progress(f"📝 기록과 To-Do를 작성 중... · 분류: {ctype}")
+        system_prompt = build_system_prompt(original_filename, file_date, formatted_date, ctype)
         parsed = structure_meeting(client, limiter, material, system_prompt, progress)
     except openai.RateLimitError as e:
         raise RuntimeError(
@@ -584,7 +732,13 @@ def process_audio(api_key, audio_file_path, original_filename="", progress=None)
             parsed.meeting_title = f"[{file_date}] {clean_title}"
         else:
             parsed.meeting_title = clean_title
-    return parsed
+    # 일상 대화의 To-Do 분류는 종류 이름으로 고정 (업무 분류가 섞이지 않도록)
+    todo_cat = CATEGORY_PROFILES[ctype]["todo_category"]
+    if todo_cat:
+        for todo in parsed.todos or []:
+            todo.category = todo_cat
+            todo.related_departments = []
+    return parsed, ctype
 
 
 def _kv_bullet_block(keyword: str, description: str, sep: str = ": ") -> dict:
@@ -604,11 +758,14 @@ def _kv_bullet_block(keyword: str, description: str, sep: str = ": ") -> dict:
     }
 
 
-def build_meeting_minutes_blocks(result: MeetingResult) -> list:
-    """마크다운 기호 없이 노션 네이티브 블록(콜아웃, 2열 컬럼, 토글 H2, 체크박스 표, 하단 접힌 토글)으로 페이지를 구성합니다."""
+def build_meeting_minutes_blocks(result: MeetingResult, ctype: str = "업무") -> list:
+    """마크다운 기호 없이 노션 네이티브 블록(콜아웃, 2열 컬럼, 토글 H2, 체크박스 표, 하단 접힌 토글)으로 페이지를 구성합니다.
+    양식은 모든 대화 종류에 동일하고, 항목 이름만 대화 종류(ctype)에 맞게 바뀝니다."""
+    profile = CATEGORY_PROFILES.get(ctype, CATEGORY_PROFILES["업무"])
+    c1, c2, c3 = profile["callout"]
     blocks = []
 
-    # 1. 상단 요약 콜아웃 (💡, 회색 배경, 3줄 이내 한 줄 결론: 핵심 기회 / 핵심 일정 / 다음 액션)
+    # 1. 상단 요약 콜아웃 (💡, 회색 배경, 3줄 이내 한 줄 결론: 업무 기준 핵심 기회 / 핵심 일정 / 다음 액션)
     blocks.append(
         {
             "object": "block",
@@ -617,23 +774,23 @@ def build_meeting_minutes_blocks(result: MeetingResult) -> list:
                 "icon": {"type": "emoji", "emoji": "💡"},
                 "color": "gray_background",
                 "rich_text": [
-                    {"type": "text", "text": {"content": "핵심 기회: "}, "annotations": {"bold": True}},
+                    {"type": "text", "text": {"content": f"{c1}: "}, "annotations": {"bold": True}},
                     {"type": "text", "text": {"content": f"{clean_md(result.summary_opportunity)}\n"}},
-                    {"type": "text", "text": {"content": "핵심 일정: "}, "annotations": {"bold": True}},
+                    {"type": "text", "text": {"content": f"{c2}: "}, "annotations": {"bold": True}},
                     {"type": "text", "text": {"content": f"{clean_md(result.summary_schedule)}\n"}},
-                    {"type": "text", "text": {"content": "다음 액션: "}, "annotations": {"bold": True}},
+                    {"type": "text", "text": {"content": f"{c3}: "}, "annotations": {"bold": True}},
                     {"type": "text", "text": {"content": clean_md(result.summary_next_action)}},
                 ],
             },
         }
     )
 
-    # 2. 핵심 숫자·일정 (2열 컬럼 레이아웃: 왼쪽 고객 현황 요약 / 오른쪽 타임라인)
+    # 2. 핵심 숫자·일정 (2열 컬럼 레이아웃: 업무 기준 왼쪽 고객 현황 요약 / 오른쪽 타임라인)
     left_children = [
         {
             "object": "block",
             "type": "heading_3",
-            "heading_3": {"rich_text": [{"type": "text", "text": {"content": "고객 현황 요약"}}]},
+            "heading_3": {"rich_text": [{"type": "text", "text": {"content": profile["left"]}}]},
         }
     ]
     for item in (result.customer_status_summary or [])[:4]:
@@ -645,7 +802,7 @@ def build_meeting_minutes_blocks(result: MeetingResult) -> list:
         {
             "object": "block",
             "type": "heading_3",
-            "heading_3": {"rich_text": [{"type": "text", "text": {"content": "타임라인"}}]},
+            "heading_3": {"rich_text": [{"type": "text", "text": {"content": profile["right"]}}]},
         }
     ]
     for item in (result.timeline_summary or [])[:4]:
@@ -697,7 +854,7 @@ def build_meeting_minutes_blocks(result: MeetingResult) -> list:
         {
             "object": "block",
             "type": "heading_2",
-            "heading_2": {"rich_text": [{"type": "text", "text": {"content": "의사결정 / 액션 아이템"}}]},
+            "heading_2": {"rich_text": [{"type": "text", "text": {"content": profile["action"]}}]},
         }
     )
 
@@ -778,12 +935,12 @@ def build_meeting_minutes_blocks(result: MeetingResult) -> list:
         }
     )
 
-    # 5. 기타 사내 동향 (본문과 구분되도록 하단에 접힌 토글로 분리)
+    # 5. 기타 사내 동향 / 기타 언급 사항 (본문과 구분되도록 하단에 접힌 토글로 분리)
     trend_children = []
     for item in result.other_internal_trends or []:
         trend_children.append(_kv_bullet_block(item.keyword, item.description, sep=": "))
     if not trend_children:
-        trend_children.append(_kv_bullet_block("특이사항 없음", "회의 본론 외 별도 언급된 사내 동향 없음", sep=": "))
+        trend_children.append(_kv_bullet_block("특이사항 없음", profile["trends_empty"], sep=": "))
 
     blocks.append(
         {
@@ -791,7 +948,7 @@ def build_meeting_minutes_blocks(result: MeetingResult) -> list:
             "type": "toggle",
             "toggle": {
                 "rich_text": [
-                    {"type": "text", "text": {"content": "기타 사내 동향"}, "annotations": {"bold": True}}
+                    {"type": "text", "text": {"content": profile["trends"]}, "annotations": {"bold": True}}
                 ],
                 "children": trend_children,
             },
@@ -801,10 +958,10 @@ def build_meeting_minutes_blocks(result: MeetingResult) -> list:
     return blocks
 
 
-def add_notion_meeting_minutes(notion_token: str, db_id: str, result: MeetingResult) -> str:
+def add_notion_meeting_minutes(notion_token: str, db_id: str, result: MeetingResult, ctype: str = "업무") -> str:
     active_db_id = ensure_minutes_db(notion_token, db_id)
     headers = _notion_headers(notion_token)
-    blocks = build_meeting_minutes_blocks(result)
+    blocks = build_meeting_minutes_blocks(result, ctype)
 
     valid_statuses = {opt["name"] for opt in MEETING_STATUS_OPTIONS}
     status_val = clean_md(result.meeting_status)
@@ -819,11 +976,16 @@ def add_notion_meeting_minutes(notion_token: str, db_id: str, result: MeetingRes
             "대화자": {"rich_text": [{"text": {"content": clean_md(result.participants)}}]},
             "목적": {"rich_text": [{"text": {"content": clean_md(result.purpose)}}]},
             "상태": {"select": {"name": status_val}},
+            "분류": {"select": {"name": ctype if ctype in CATEGORY_PROFILES else "업무"}},
         },
         "children": blocks,
     }
 
     res = requests.post("https://api.notion.com/v1/pages", headers=headers, json=payload)
+    if res.status_code != 200:
+        # '분류' 속성 문제일 수 있으므로 먼저 그것만 빼고 재시도
+        payload["properties"].pop("분류", None)
+        res = requests.post("https://api.notion.com/v1/pages", headers=headers, json=payload)
     if res.status_code != 200:
         # 만약 DB 속성 중 일부가 수동 변경되어 실패한 경우 기본 title 속성만으로 재시도
         fallback_payload = {
@@ -1105,6 +1267,13 @@ if has_cached_audio:
             st.session_state["uploader_key"] += 1
             st.rerun()
 
+conv_choice = st.selectbox(
+    "대화 종류",
+    ["자동 판별 (추천)"] + CATEGORY_KEYS,
+    help="자동 판별은 녹음 내용을 보고 업무/병원·건강/가족·육아/돈·계약·행정/기타 일상 중 하나로 정리합니다. "
+    "'업무'를 직접 고르면 통신·DC 용어 인식이 강화됩니다.",
+)
+
 start_btn = st.button(
     "🚀 분석 및 노션 업데이트 시작",
     type="primary",
@@ -1132,28 +1301,31 @@ if start_btn:
 
             try:
                 progress_box = st.empty()
-                result = process_audio(ai_api_key, tmp_path, c_name, lambda m: progress_box.info(m))
+                forced = conv_choice if conv_choice in CATEGORY_PROFILES else None
+                result, ctype = process_audio(ai_api_key, tmp_path, c_name, lambda m: progress_box.info(m), forced)
+                profile = CATEGORY_PROFILES[ctype]
+                c1, c2, c3 = profile["callout"]
                 progress_box.empty()
-                st.success("✅ 분석 완료! 노션에 업로드를 시작합니다.")
+                st.success(f"✅ 분석 완료! (분류: {ctype}) 노션에 업로드를 시작합니다.")
 
                 st.subheader(f"📝 {result.meeting_title}")
                 st.caption(
-                    f"**일시**: {result.meeting_datetime} | **대화자**: {result.participants} | **목적**: {result.purpose} | **상태**: {result.meeting_status}"
+                    f"**분류**: {ctype} | **일시**: {result.meeting_datetime} | **대화자**: {result.participants} | **목적**: {result.purpose} | **상태**: {result.meeting_status}"
                 )
                 st.info(
                     f"💡 **한 줄 결론 요약**\n"
-                    f"- **핵심 기회**: {result.summary_opportunity}\n"
-                    f"- **핵심 일정**: {result.summary_schedule}\n"
-                    f"- **다음 액션**: {result.summary_next_action}"
+                    f"- **{c1}**: {result.summary_opportunity}\n"
+                    f"- **{c2}**: {result.summary_schedule}\n"
+                    f"- **{c3}**: {result.summary_next_action}"
                 )
 
                 col1, col2 = st.columns(2)
                 with col1:
-                    st.markdown("#### 고객 현황 요약")
+                    st.markdown(f"#### {profile['left']}")
                     for item in (result.customer_status_summary or [])[:4]:
                         st.markdown(f"- **{item.keyword}**: {item.description}")
                 with col2:
-                    st.markdown("#### 타임라인")
+                    st.markdown(f"#### {profile['right']}")
                     for item in (result.timeline_summary or [])[:4]:
                         st.markdown(f"- **{item.keyword}** → {item.description}")
 
@@ -1163,7 +1335,7 @@ if start_btn:
                             st.markdown(f"- **{b.keyword}**: {b.description}")
 
                 with st.spinner("Notion에 네이티브 블록 회의록을 생성하는 중..."):
-                    meeting_url = add_notion_meeting_minutes(notion_token, notion_minutes_db_id, result)
+                    meeting_url = add_notion_meeting_minutes(notion_token, notion_minutes_db_id, result, ctype)
 
                 with st.spinner("Notion에 To-Do 리스트를 누적 등록하는 중..."):
                     for todo in result.todos:
